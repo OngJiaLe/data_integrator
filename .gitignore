@@ -35,3 +35,6 @@ data_integrator-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# Ignore upload file
+/priv/uploads
+

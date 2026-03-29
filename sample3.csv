@@ -1,0 +1,7 @@
+brand_code,brand_name,name,sku,price,quantity
+APPLE,Apple,iPhone 15 Pro Gen 1,APPLE-SMARTPHONE-1,1234.56,50
+SAMSUNG,Samsung,Galaxy S24 Ultra Gen 2,SAMSUNG-SMARTPHONE-2,5099.00,45
+SONY,Sony,WH-1000XM5 Gen 3,SONY-HEADPHONES-3,1499.00,100
+DELL,Dell,XPS 15 Gen 4,DELL-LAPTOP-4,7299.00,30
+HP,HP,Spectre x360 Gen 5,HP-LAPTOP-5,5499.00,25
+... (and 995 more rows)
