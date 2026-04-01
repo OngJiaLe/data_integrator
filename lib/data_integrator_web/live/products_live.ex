@@ -26,7 +26,7 @@ defmodule DataIntegratorWeb.ProductsLive do
         <div>
           <h1 class="text-3xl font-bold text-base-content">Products</h1>
           <p class="text-base-content/60 mt-1">
-            <%= length(@products) %> products across <%= length(@brands) %> brands
+            {length(@products)} products across {length(@brands)} brands
           </p>
         </div>
         <.link navigate={~p"/"} class="btn btn-outline btn-sm">
@@ -34,7 +34,6 @@ defmodule DataIntegratorWeb.ProductsLive do
         </.link>
       </div>
 
-      <%!-- Search --%>
       <div class="mb-6">
         <form phx-change="search" class="flex gap-2">
           <input
@@ -48,23 +47,21 @@ defmodule DataIntegratorWeb.ProductsLive do
         </form>
       </div>
 
-      <%!-- Stats Cards --%>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
         <div class="stat bg-base-200 rounded-xl shadow">
           <div class="stat-title">Total Products</div>
-          <div class="stat-value text-primary"><%= length(@products) %></div>
+          <div class="stat-value text-primary">{length(@products)}</div>
         </div>
         <div class="stat bg-base-200 rounded-xl shadow">
           <div class="stat-title">Brands</div>
-          <div class="stat-value text-secondary"><%= length(@brands) %></div>
+          <div class="stat-value text-secondary">{length(@brands)}</div>
         </div>
         <div class="stat bg-base-200 rounded-xl shadow">
           <div class="stat-title">Total Inventory</div>
-          <div class="stat-value text-accent"><%= total_quantity(@products) %></div>
+          <div class="stat-value text-accent">{total_quantity(@products)}</div>
         </div>
       </div>
 
-      <%!-- Products Table --%>
       <div class="card bg-base-200 shadow-lg">
         <div class="card-body">
           <%= if filtered_products(@products, @search) == [] do %>
@@ -92,12 +89,12 @@ defmodule DataIntegratorWeb.ProductsLive do
                   <%= for product <- filtered_products(@products, @search) do %>
                     <tr class="hover">
                       <td>
-                        <span class="badge badge-outline badge-sm"><%= product.brand.name %></span>
+                        <span class="badge badge-outline badge-sm">{product.brand.name}</span>
                       </td>
-                      <td class="font-medium"><%= product.name %></td>
-                      <td class="font-mono text-sm text-base-content/70"><%= product.sku %></td>
-                      <td class="text-right font-mono"><%= format_money(product.price) %></td>
-                      <td class="text-right"><%= product.quantity %></td>
+                      <td class="font-medium">{product.name}</td>
+                      <td class="font-mono text-sm text-base-content/70">{product.sku}</td>
+                      <td class="text-right font-mono">{format_money(product.price)}</td>
+                      <td class="text-right">{product.quantity}</td>
                     </tr>
                   <% end %>
                 </tbody>
@@ -134,7 +131,7 @@ defmodule DataIntegratorWeb.ProductsLive do
   end
 
   defp format_money(%Money{} = money) do
-    Money.to_string!(money, fractional_digits: 2, no_currency_symbol: true)
+    Decimal.to_string(money.amount)
   end
 
   defp format_money(_), do: "—"
