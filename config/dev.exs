@@ -3,7 +3,7 @@ import Config
 # Configure your database
 config :data_integrator, DataIntegrator.Repo,
   username: "postgres",
-  password: "1q2w3e4r5t6y",
+  password: System.get_env("DB_PASSWORD", "postgres"),
   hostname: "localhost",
   database: "data_integrator_dev",
   stacktrace: true,

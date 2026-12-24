@@ -42,7 +42,7 @@ Try [docs/sample.csv](docs/sample.csv): three of its rows import and two fail on
 
 You need Elixir 1.15 or later and PostgreSQL.
 
-1. Set your own PostgreSQL username and password in `config/dev.exs`.
+1. If your PostgreSQL password is not `postgres`, set it in your shell: `export DB_PASSWORD=yourpassword`. The username is `postgres`; change it in `config/dev.exs` if yours differs.
 2. Install dependencies and create the database: `mix setup`
 3. Start the app: `mix phx.server`
 4. Open http://localhost:4000

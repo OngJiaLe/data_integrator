@@ -7,7 +7,7 @@ import Config
 # Run `mix help test` for more information.
 config :data_integrator, DataIntegrator.Repo,
   username: "postgres",
-  password: "1q2w3e4r5t6y",
+  password: System.get_env("DB_PASSWORD", "postgres"),
   hostname: "localhost",
   database: "data_integrator_test#{System.get_env("MIX_TEST_PARTITION")}",
   pool: Ecto.Adapters.SQL.Sandbox,
