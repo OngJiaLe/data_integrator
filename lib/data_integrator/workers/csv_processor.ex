@@ -4,9 +4,10 @@ defmodule DataIntegrator.Workers.CsvProcessor do
   @moduledoc """
   Oban worker that processes uploaded CSV files.
 
-  For each row in the CSV:
+  The file's brands and products are looked up first, in one query each, so the number of
+  lookups doesn't grow with the number of rows. Then, for each row in the CSV:
   1. Finds or creates the Brand by code
-  2. Upserts the Product by SKU (price in MYR)
+  2. Creates or updates the Product by SKU (price in MYR)
   3. Creates a ProcessingLog entry (success or error)
   4. Updates upload counters and broadcasts status via PubSub
   """
@@ -55,81 +56,87 @@ defmodule DataIntegrator.Workers.CsvProcessor do
   end
 
   defp process_rows(upload, headers, data_rows) do
-    data_rows
-    |> Enum.with_index(1)
-    |> Enum.reduce({0, 0}, fn {row, row_num}, {success_count, fail_count} ->
-      raw_data = Enum.zip(headers, row) |> Map.new()
+    rows = Enum.map(data_rows, fn row -> headers |> Enum.zip(row) |> Map.new() end)
 
-      case process_single_row(raw_data) do
-        {:ok, product} ->
-          Ingestion.create_processing_log(%{
-            upload_id: upload.id,
-            row_number: row_num,
-            raw_data: raw_data,
-            status: :success,
-            product_id: product.id
-          })
+    known = %{
+      brands: rows |> column("brand_code") |> Catalog.get_brands_by_code(),
+      products: rows |> column("sku") |> Catalog.get_products_by_sku()
+    }
 
-          {success_count + 1, fail_count}
+    {successful, failed, _known} =
+      rows
+      |> Enum.with_index(1)
+      |> Enum.reduce({0, 0, known}, fn {raw_data, row_num}, {successful, failed, known} ->
+        {result, known} = process_single_row(raw_data, known)
+        log_row(upload, row_num, raw_data, result)
 
-        {:error, reason} ->
-          Ingestion.create_processing_log(%{
-            upload_id: upload.id,
-            row_number: row_num,
-            raw_data: raw_data,
-            status: :error,
-            error_message: reason
-          })
+        case result do
+          {:ok, _product} -> {successful + 1, failed, known}
+          {:error, _reason} -> {successful, failed + 1, known}
+        end
+      end)
 
-          {success_count, fail_count + 1}
+    {successful, failed}
+  end
+
+  defp column(rows, name), do: rows |> Enum.map(&value(&1, name)) |> Enum.uniq()
+
+  defp value(row, name, default \\ ""), do: row |> Map.get(name, default) |> String.trim()
+
+  defp log_row(upload, row_num, raw_data, result) do
+    outcome =
+      case result do
+        {:ok, product} -> %{status: :success, product_id: product.id}
+        {:error, reason} -> %{status: :error, error_message: reason}
       end
-    end)
+
+    %{upload_id: upload.id, row_number: row_num, raw_data: raw_data}
+    |> Map.merge(outcome)
+    |> Ingestion.create_processing_log()
   end
 
-  defp process_single_row(row) do
-    with {:ok, brand} <- find_or_create_brand(row),
-         {:ok, product} <- upsert_product(brand, row) do
-      {:ok, product}
-    else
-      {:error, %Ecto.Changeset{} = changeset} ->
-        {:error, format_changeset_errors(changeset)}
+  # Returns the row's result, and `known` with anything the row created or changed, so that
+  # later rows with the same brand or SKU see it.
+  defp process_single_row(row, known) do
+    case find_or_create_brand(row, known.brands) do
+      {:ok, brand} ->
+        known = put_in(known.brands[brand.code], brand)
 
-      {:error, reason} when is_binary(reason) ->
-        {:error, reason}
+        case save_product(row, brand, known.products) do
+          {:ok, product} -> {{:ok, product}, put_in(known.products[product.sku], product)}
+          {:error, reason} -> {{:error, format_error(reason)}, known}
+        end
 
-      error ->
-        {:error, inspect(error)}
+      {:error, reason} ->
+        {{:error, format_error(reason)}, known}
     end
   end
 
-  defp find_or_create_brand(row) do
-    brand_code = Map.get(row, "brand_code", "") |> String.trim()
-    brand_name = Map.get(row, "brand_name", "") |> String.trim()
-
-    if brand_code == "" do
-      {:error, "Missing brand_code"}
-    else
-      Catalog.find_or_create_brand(brand_code, brand_name)
+  defp find_or_create_brand(row, brands) do
+    case value(row, "brand_code") do
+      "" -> {:error, "Missing brand_code"}
+      code when is_map_key(brands, code) -> {:ok, brands[code]}
+      code -> Catalog.create_brand(code, value(row, "brand_name"))
     end
   end
 
-  defp upsert_product(brand, row) do
-    sku = Map.get(row, "sku", "") |> String.trim()
-    name = Map.get(row, "name", "") |> String.trim()
-    price_str = Map.get(row, "price", "0") |> String.trim()
-    quantity_str = Map.get(row, "quantity", "0") |> String.trim()
+  defp save_product(row, brand, products) do
+    sku = value(row, "sku")
 
-    with {:ok, price} <- parse_price(price_str),
-         {:ok, quantity} <- parse_integer(quantity_str, "quantity") do
-      Catalog.upsert_product(%{
+    with {:ok, price} <- parse_price(value(row, "price", "0")),
+         {:ok, quantity} <- parse_integer(value(row, "quantity", "0"), "quantity") do
+      Catalog.save_product(products[sku], %{
         brand_id: brand.id,
-        name: name,
+        name: value(row, "name"),
         sku: sku,
         price: price,
         quantity: quantity
       })
     end
   end
+
+  defp format_error(%Ecto.Changeset{} = changeset), do: format_changeset_errors(changeset)
+  defp format_error(reason) when is_binary(reason), do: reason
 
   defp parse_price(price_str) do
     case Decimal.parse(price_str) do
